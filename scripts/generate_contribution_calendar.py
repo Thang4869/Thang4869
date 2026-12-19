@@ -92,6 +92,7 @@ class ContributionParser(HTMLParser):
 
 
 def fetch_calendar(start: date, end: date) -> dict[date, int]:
+    """Fetch one complete calendar year; GitHub's public endpoint is year-scoped."""
     url = (
         f"https://github.com/users/{USERNAME}/contributions"
         f"?from={start.isoformat()}&to={end.isoformat()}"
@@ -116,13 +117,28 @@ def fetch_calendar(start: date, end: date) -> dict[date, int]:
 
     parser = ContributionParser()
     parser.feed(source)
-    counts = parser.daily_counts()
+    all_counts = parser.daily_counts()
+    counts = {day: count for day, count in all_counts.items() if start <= day <= end}
     expected_days = (end - start).days + 1
     if len(counts) != expected_days:
+        missing = [
+            (start + timedelta(days=offset)).isoformat()
+            for offset in range(expected_days)
+            if start + timedelta(days=offset) not in counts
+        ]
         raise ValueError(
-            f"Incomplete contribution calendar: received {len(counts)} of {expected_days} days."
+            f"Incomplete {start.year} contribution calendar: "
+            f"received {len(counts)} of {expected_days} days; "
+            f"missing {', '.join(missing[:5])}."
         )
     return counts
+
+
+def calendar_year(reference: date) -> tuple[date, date]:
+    """Return January 1 and December 31 for the reference date's year."""
+    start = date(reference.year, 1, 1)
+    end = date(reference.year, 12, 31)
+    return start, end
 
 
 def level_for(count: int) -> int:
@@ -176,7 +192,7 @@ def render_gif(counts: dict[date, int], start: date, end: date, output: Path) ->
     month_labels: list[tuple[int, str]] = []
     first_sunday = start - timedelta(days=(start.weekday() + 1) % 7)
     seen_months: set[tuple[int, int]] = set()
-    for current, x, _ in cells:
+    for current, _, _ in cells:
         key = (current.year, current.month)
         if key not in seen_months and (current.day == 1 or current == start):
             seen_months.add(key)
@@ -256,8 +272,7 @@ def main() -> int:
     parser.add_argument("--today", type=date.fromisoformat, default=date.today())
     args = parser.parse_args()
 
-    end = args.today
-    start = end - timedelta(days=364)
+    start, end = calendar_year(args.today)
     try:
         counts = fetch_calendar(start, end)
         rendered_days = render_gif(counts, start, end, args.output)
