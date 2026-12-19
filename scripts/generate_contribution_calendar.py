@@ -39,7 +39,7 @@ LEFT = 8
 TOP = 22
 FRAME_DURATION_MS = 100
 INTRO_DURATION_MS = 500
-OUTRO_DURATION_MS = 10_000
+TARGET_CYCLE_DURATION_MS = 60_000
 
 
 class ContributionParser(HTMLParser):
@@ -284,7 +284,7 @@ def render_gif(counts: dict[date, int], start: date, end: date, output: Path) ->
         frames.append(draw_frame(progress=index, active_index=index))
         durations.append(FRAME_DURATION_MS)
     frames.append(draw_frame(progress=len(cells)))
-    durations.append(OUTRO_DURATION_MS)
+    durations.append(TARGET_CYCLE_DURATION_MS - sum(durations))
 
     output.parent.mkdir(parents=True, exist_ok=True)
     frames[0].save(
