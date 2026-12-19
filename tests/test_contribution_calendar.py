@@ -31,8 +31,9 @@ class ContributionCalendarTests(unittest.TestCase):
             with self.subTest(count=count):
                 self.assertEqual(level_for(count), level)
 
-    def test_palette_has_ten_distinct_ordered_green_levels(self):
+    def test_zero_level_uses_default_cell_color_and_positive_levels_are_ordered_greens(self):
         self.assertEqual(len(PALETTE), 10)
+        self.assertEqual(PALETTE[0], EMPTY_COLOR)
         self.assertEqual(len(set(PALETTE)), 10)
 
         def luminance(color):
@@ -45,8 +46,8 @@ class ContributionCalendarTests(unittest.TestCase):
         levels = [luminance(color) for color in PALETTE]
         self.assertEqual(levels, sorted(levels))
         self.assertTrue(
-            all((right - left) * 255 >= 10 for left, right in zip(levels, levels[1:])),
-            "Adjacent contribution levels must have visible luminance separation.",
+            all((right - left) * 255 >= 10 for left, right in zip(levels[1:], levels[2:])),
+            "Adjacent positive contribution levels must have visible luminance separation.",
         )
 
     def test_rejects_negative_counts(self):
@@ -135,6 +136,10 @@ class ContributionCalendarTests(unittest.TestCase):
                 final_frame = animation.convert("RGB")
                 final_pixel = final_frame.getpixel((x + 4, y + 4))
                 self.assertNotEqual(final_pixel, blank_pixel)
+
+                zero_day = calendar_cells(start, end, left=grid_left)[1]
+                zero_pixel = final_frame.getpixel((zero_day[1] + 4, zero_day[2] + 4))
+                self.assertEqual(zero_pixel, tuple(bytes.fromhex(EMPTY_COLOR[1:])))
 
                 grid_pixels = [
                     (pixel_x, pixel_y)
