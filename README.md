@@ -60,7 +60,7 @@
     <td colspan="2" align="center" valign="top">
       <img src="./profile/streak.svg" width="55%" alt="GitHub Streak" />
       <br/>
-      <img src="./profile/contributions.gif?v=0e708aebdf19" width="100%" alt="Animated GitHub contributions over the last year" />
+      <img src="./profile/contributions.gif?v=f9cabb02be19" width="100%" alt="Animated GitHub contributions over the last year" />
       <br/>
       <img src="https://komarev.com/ghpvc/?username=Thang4869&label=Profile%20Views&color=84B179&style=flat" alt="Profile Views" />
     </td>
