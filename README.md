@@ -62,7 +62,7 @@
       <br/>
       <img src="https://komarev.com/ghpvc/?username=Thang4869&label=Profile%20Views&color=84B179&style=flat" alt="Profile Views" />
       <br/>
-      <img src="./profile/contributions.svg" width="100%" alt="GitHub contributions over the last year" />
+      <img src="./profile/contributions.gif?v=initial" width="100%" alt="Animated GitHub contributions over the last year" />
     </td>
   </tr>
 </table>
