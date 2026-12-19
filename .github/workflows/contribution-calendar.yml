@@ -34,8 +34,62 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run parser regression tests
+      - name: Install pinned GIF renderer
+        run: python -m pip install --disable-pip-version-check Pillow==12.3.0
+
+      - name: Run parser and animation regression tests
         run: PYTHONPATH=scripts python -m unittest discover -s tests -v
+
+  generate-preview:
+    if: github.event_name == 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout pull request source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned GIF renderer
+        run: python -m pip install --disable-pip-version-check Pillow==12.3.0
+
+      - name: Generate calendar from live GitHub contribution data
+        run: python scripts/generate_contribution_calendar.py --output profile/contributions.gif
+
+      - name: Verify generated animation
+        run: |
+          python - <<'PY'
+          from datetime import date
+          from pathlib import Path
+          from PIL import Image
+
+          path = Path("profile/contributions.gif")
+          if not path.is_file() or path.stat().st_size == 0:
+              raise SystemExit("Animated contribution calendar was not generated.")
+          with Image.open(path) as animation:
+              expected_days = (date(date.today().year + 1, 1, 1) - date(date.today().year, 1, 1)).days
+              expected_frames = expected_days + 2
+              if animation.format != "GIF":
+                  raise SystemExit(f"Expected GIF, received {animation.format}.")
+              if animation.n_frames != expected_frames:
+                  raise SystemExit(f"Expected {expected_frames} frames, received {animation.n_frames}.")
+              print(f"Verified {animation.n_frames} frames at {animation.size[0]}x{animation.size[1]} ({path.stat().st_size} bytes).")
+          PY
+
+      - name: Upload animated calendar preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: contribution-calendar-preview
+          path: profile/contributions.gif
+          if-no-files-found: error
+          retention-days: 3
 
   generate:
     if: github.event_name != 'pull_request'
@@ -55,17 +109,25 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Generate contribution calendar
-        run: python scripts/generate_contribution_calendar.py
+      - name: Install pinned GIF renderer
+        run: python -m pip install --disable-pip-version-check Pillow==12.3.0
+
+      - name: Generate animated contribution calendar
+        run: python scripts/generate_contribution_calendar.py --output profile/contributions.gif
+
+      - name: Update image cache key and stage generated files
+        run: |
+          gif_hash=$(sha256sum profile/contributions.gif | cut -c1-12)
+          sed -i -E "s#(profile/contributions\.gif\?v=)[^\"]+#\1${gif_hash}#" README.md
+          git add profile/contributions.gif README.md
 
       - name: Commit updated calendar
         run: |
-          if git diff --quiet -- profile/contributions.svg; then
+          if git diff --cached --quiet; then
             echo "Contribution calendar is already up to date."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add profile/contributions.svg
-          git commit -m "Update contribution calendar"
+          git commit -m "Update animated contribution calendar"
           git push origin "HEAD:${{ github.event.repository.default_branch }}"

@@ -1,7 +1,18 @@
+import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
+from pathlib import Path
 
-from generate_contribution_calendar import ContributionParser, level_for
+from PIL import Image
+
+from generate_contribution_calendar import (
+    EMPTY_COLOR,
+    ContributionParser,
+    calendar_cells,
+    calendar_year,
+    level_for,
+    render_gif,
+)
 
 
 class ContributionCalendarTests(unittest.TestCase):
@@ -18,6 +29,14 @@ class ContributionCalendarTests(unittest.TestCase):
     def test_rejects_negative_counts(self):
         with self.assertRaises(ValueError):
             level_for(-1)
+
+    def test_calendar_year_handles_leap_year(self):
+        self.assertEqual(
+            calendar_year(date(2024, 6, 15)),
+            (date(2024, 1, 1), date(2024, 12, 31)),
+        )
+        start, end = calendar_year(date(2024, 6, 15))
+        self.assertEqual((end - start).days + 1, 366)
 
     def test_parses_daily_count_from_linked_tooltip(self):
         source = """
@@ -38,6 +57,40 @@ class ContributionCalendarTests(unittest.TestCase):
         parser.feed('<td id="day-1" data-date="2026-12-19"></td>')
         with self.assertRaisesRegex(ValueError, "Missing contribution tooltip"):
             parser.daily_counts()
+
+    def test_calendar_cells_follow_sunday_first_columns(self):
+        start = date(2026, 12, 20)  # Sunday
+        cells = calendar_cells(start, start + timedelta(days=1))
+        self.assertEqual(cells[0][1:], (8, 22))
+        self.assertEqual(cells[1][1:], (8, 34))
+
+    def test_gif_starts_blank_then_reveals_each_day_and_finishes_filled(self):
+        start = date(2026, 12, 19)
+        end = start + timedelta(days=2)
+        counts = {start: 5, start + timedelta(days=1): 0, end: 22}
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "contributions.gif"
+            self.assertEqual(render_gif(counts, start, end, output), 3)
+
+            with Image.open(output) as animation:
+                self.assertEqual(animation.format, "GIF")
+                self.assertEqual(animation.n_frames, 5)
+
+                first_cell = calendar_cells(start, end)[0]
+                x, y = first_cell[1], first_cell[2]
+
+                animation.seek(0)
+                blank_pixel = animation.convert("RGB").getpixel((x + 4, y + 4))
+                self.assertEqual(blank_pixel, tuple(bytes.fromhex(EMPTY_COLOR[1:])))
+
+                animation.seek(1)
+                active_pixel = animation.convert("RGB").getpixel((x + 4, y + 4))
+                self.assertNotEqual(active_pixel, blank_pixel)
+
+                animation.seek(animation.n_frames - 1)
+                final_pixel = animation.convert("RGB").getpixel((x + 4, y + 4))
+                self.assertNotEqual(final_pixel, blank_pixel)
 
 
 if __name__ == "__main__":
