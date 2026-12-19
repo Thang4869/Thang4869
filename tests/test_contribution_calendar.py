@@ -8,7 +8,7 @@ from PIL import Image
 from generate_contribution_calendar import (
     EMPTY_COLOR,
     FRAME_DURATION_MS,
-    OUTRO_DURATION_MS,
+    TARGET_CYCLE_DURATION_MS,
     PALETTE,
     ContributionParser,
     calendar_cells,
@@ -130,13 +130,14 @@ class ContributionCalendarTests(unittest.TestCase):
                 expected_durations = [
                     500,
                     *([FRAME_DURATION_MS] * 3),
-                    OUTRO_DURATION_MS,
+                    TARGET_CYCLE_DURATION_MS - 500 - FRAME_DURATION_MS * 3,
                 ]
                 actual_durations = []
                 for frame_index in range(animation.n_frames):
                     animation.seek(frame_index)
                     actual_durations.append(animation.info.get("duration"))
                 self.assertEqual(actual_durations, expected_durations)
+                self.assertEqual(sum(actual_durations), TARGET_CYCLE_DURATION_MS)
 
                 grid_left = centered_offset(720, calendar_grid_width(start, end))
                 first_cell = calendar_cells(start, end, left=grid_left)[0]
