@@ -9,6 +9,7 @@ from generate_contribution_calendar import (
     EMPTY_COLOR,
     ContributionParser,
     calendar_cells,
+    calendar_year,
     level_for,
     render_gif,
 )
@@ -28,6 +29,14 @@ class ContributionCalendarTests(unittest.TestCase):
     def test_rejects_negative_counts(self):
         with self.assertRaises(ValueError):
             level_for(-1)
+
+    def test_calendar_year_handles_leap_year(self):
+        self.assertEqual(
+            calendar_year(date(2024, 6, 15)),
+            (date(2024, 1, 1), date(2024, 12, 31)),
+        )
+        start, end = calendar_year(date(2024, 6, 15))
+        self.assertEqual((end - start).days + 1, 366)
 
     def test_parses_daily_count_from_linked_tooltip(self):
         source = """
