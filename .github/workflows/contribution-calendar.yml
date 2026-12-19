@@ -66,6 +66,7 @@ jobs:
       - name: Verify generated animation
         run: |
           python - <<'PY'
+          from datetime import date
           from pathlib import Path
           from PIL import Image
 
@@ -73,10 +74,12 @@ jobs:
           if not path.is_file() or path.stat().st_size == 0:
               raise SystemExit("Animated contribution calendar was not generated.")
           with Image.open(path) as animation:
+              expected_days = (date(date.today().year + 1, 1, 1) - date(date.today().year, 1, 1)).days
+              expected_frames = expected_days + 2
               if animation.format != "GIF":
                   raise SystemExit(f"Expected GIF, received {animation.format}.")
-              if animation.n_frames != 367:
-                  raise SystemExit(f"Expected 367 frames, received {animation.n_frames}.")
+              if animation.n_frames != expected_frames:
+                  raise SystemExit(f"Expected {expected_frames} frames, received {animation.n_frames}.")
               print(f"Verified {animation.n_frames} frames at {animation.size[0]}x{animation.size[1]} ({path.stat().st_size} bytes).")
           PY
 
