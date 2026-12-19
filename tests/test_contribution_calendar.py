@@ -7,9 +7,14 @@ from PIL import Image
 
 from generate_contribution_calendar import (
     EMPTY_COLOR,
+    FRAME_DURATION_MS,
+    OUTRO_DURATION_MS,
+    PALETTE,
     ContributionParser,
     calendar_cells,
+    calendar_grid_width,
     calendar_year,
+    centered_offset,
     level_for,
     render_gif,
 )
@@ -25,6 +30,24 @@ class ContributionCalendarTests(unittest.TestCase):
         for count, level in expected.items():
             with self.subTest(count=count):
                 self.assertEqual(level_for(count), level)
+
+    def test_palette_has_ten_distinct_ordered_green_levels(self):
+        self.assertEqual(len(PALETTE), 10)
+        self.assertEqual(len(set(PALETTE)), 10)
+
+        def luminance(color):
+            red, green, blue = (
+                int(color[index:index + 2], 16) / 255
+                for index in (1, 3, 5)
+            )
+            return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+        levels = [luminance(color) for color in PALETTE]
+        self.assertEqual(levels, sorted(levels))
+        self.assertTrue(
+            all((right - left) * 255 >= 10 for left, right in zip(levels, levels[1:])),
+            "Adjacent contribution levels must have visible luminance separation.",
+        )
 
     def test_rejects_negative_counts(self):
         with self.assertRaises(ValueError):
@@ -64,6 +87,13 @@ class ContributionCalendarTests(unittest.TestCase):
         self.assertEqual(cells[0][1:], (8, 22))
         self.assertEqual(cells[1][1:], (8, 34))
 
+    def test_calendar_grid_width_and_center_offset(self):
+        start = date(2026, 1, 1)
+        end = date(2026, 12, 31)
+        grid_width = calendar_grid_width(start, end)
+        self.assertGreater(grid_width, 0)
+        self.assertEqual(centered_offset(720, grid_width), (720 - grid_width) // 2)
+
     def test_gif_starts_blank_then_reveals_each_day_and_finishes_filled(self):
         start = date(2026, 12, 19)
         end = start + timedelta(days=2)
@@ -76,8 +106,22 @@ class ContributionCalendarTests(unittest.TestCase):
             with Image.open(output) as animation:
                 self.assertEqual(animation.format, "GIF")
                 self.assertEqual(animation.n_frames, 5)
+                self.assertEqual(animation.info.get("loop"), 0)
 
-                first_cell = calendar_cells(start, end)[0]
+                expected_durations = [
+                    500,
+                    *([FRAME_DURATION_MS] * 3),
+                    OUTRO_DURATION_MS,
+                ]
+                actual_durations = []
+                for frame_index in range(animation.n_frames):
+                    animation.seek(frame_index)
+                    actual_durations.append(animation.info.get("duration"))
+                self.assertEqual(actual_durations, expected_durations)
+
+                first_sunday = start - timedelta(days=(start.weekday() + 1) % 7)
+                grid_left = centered_offset(720, calendar_grid_width(start, end))
+                first_cell = calendar_cells(start, end, left=grid_left)[0]
                 x, y = first_cell[1], first_cell[2]
 
                 animation.seek(0)
@@ -89,8 +133,23 @@ class ContributionCalendarTests(unittest.TestCase):
                 self.assertNotEqual(active_pixel, blank_pixel)
 
                 animation.seek(animation.n_frames - 1)
-                final_pixel = animation.convert("RGB").getpixel((x + 4, y + 4))
+                final_frame = animation.convert("RGB")
+                final_pixel = final_frame.getpixel((x + 4, y + 4))
                 self.assertNotEqual(final_pixel, blank_pixel)
+
+                grid_pixels = [
+                    (pixel_x, pixel_y)
+                    for pixel_y in range(22, 22 + 7 * 12)
+                    for pixel_x in range(animation.width)
+                    if final_frame.getpixel((pixel_x, pixel_y)) != (13, 17, 23)
+                ]
+                grid_left_edge = min(pixel_x for pixel_x, _ in grid_pixels)
+                grid_right_edge = max(pixel_x for pixel_x, _ in grid_pixels)
+                self.assertAlmostEqual(
+                    (grid_left_edge + grid_right_edge + 1) / 2,
+                    animation.width / 2,
+                    delta=1,
+                )
 
 
 if __name__ == "__main__":

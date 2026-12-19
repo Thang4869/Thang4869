@@ -17,16 +17,16 @@ from PIL import Image, ImageDraw, ImageFont
 
 USERNAME = "Thang4869"
 PALETTE = (
-    "#161b22",
-    "#0e4429",
-    "#006d32",
-    "#008a3e",
-    "#00a84b",
-    "#26a641",
-    "#39d353",
-    "#56e36f",
-    "#79f08b",
-    "#a3ffad",
+    "#0b461f",
+    "#11662d",
+    "#16873b",
+    "#1ba74a",
+    "#20c758",
+    "#2fdd69",
+    "#50e281",
+    "#70e898",
+    "#90edaf",
+    "#b0f2c6",
 )
 EMPTY_COLOR = "#21262d"
 TEXT_COLOR = "#8b949e"
@@ -37,9 +37,9 @@ CELL_SIZE = 9
 CELL_GAP = 3
 LEFT = 8
 TOP = 22
-FRAME_DURATION_MS = 30
+FRAME_DURATION_MS = 100
 INTRO_DURATION_MS = 500
-OUTRO_DURATION_MS = 1800
+OUTRO_DURATION_MS = 10_000
 
 
 class ContributionParser(HTMLParser):
@@ -149,7 +149,27 @@ def level_for(count: int) -> int:
     return min(9, (count - 1) // 10 + 1)
 
 
-def calendar_cells(start: date, end: date) -> list[tuple[date, int, int]]:
+def calendar_week_count(start: date, end: date) -> int:
+    """Return the number of Sunday-first calendar columns required."""
+    first_sunday = start - timedelta(days=(start.weekday() + 1) % 7)
+    return ((end - first_sunday).days // 7) + 1
+
+
+def calendar_grid_width(start: date, end: date) -> int:
+    """Return the exact pixel width occupied by contribution cells."""
+    return calendar_week_count(start, end) * (CELL_SIZE + CELL_GAP) - CELL_GAP
+
+
+def centered_offset(container_width: int, content_width: int) -> int:
+    """Return the left offset that centers content in its container."""
+    return (container_width - content_width) // 2
+
+
+def calendar_cells(
+    start: date,
+    end: date,
+    left: int = LEFT,
+) -> list[tuple[date, int, int]]:
     """Return each date and its Sunday-first calendar position."""
     first_sunday = start - timedelta(days=(start.weekday() + 1) % 7)
     cells: list[tuple[date, int, int]] = []
@@ -157,7 +177,7 @@ def calendar_cells(start: date, end: date) -> list[tuple[date, int, int]]:
         current = start + timedelta(days=day_offset)
         grid_offset = (current - first_sunday).days
         week, weekday = divmod(grid_offset, 7)
-        x = LEFT + week * (CELL_SIZE + CELL_GAP)
+        x = left + week * (CELL_SIZE + CELL_GAP)
         y = TOP + weekday * (CELL_SIZE + CELL_GAP)
         cells.append((current, x, y))
     return cells
@@ -178,13 +198,18 @@ def load_font() -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
 
 
 def render_gif(counts: dict[date, int], start: date, end: date, output: Path) -> int:
-    cells = calendar_cells(start, end)
-    missing = [day.isoformat() for day, _, _ in cells if day not in counts]
+    missing = [
+        day.isoformat()
+        for day_offset in range((end - start).days + 1)
+        if (day := start + timedelta(days=day_offset)) not in counts
+    ]
     if missing:
         raise ValueError(f"Missing daily contribution values: {', '.join(missing[:5])}")
 
-    weeks = max((x - LEFT) // (CELL_SIZE + CELL_GAP) for _, x, _ in cells) + 1
-    width = max(720, LEFT * 2 + weeks * (CELL_SIZE + CELL_GAP) - CELL_GAP)
+    grid_width = calendar_grid_width(start, end)
+    width = max(720, grid_width + LEFT * 2)
+    grid_left = centered_offset(width, grid_width)
+    cells = calendar_cells(start, end, left=grid_left)
     legend_y = TOP + 7 * (CELL_SIZE + CELL_GAP) + 13
     height = legend_y + 14
     font = load_font()
@@ -196,16 +221,24 @@ def render_gif(counts: dict[date, int], start: date, end: date, output: Path) ->
         key = (current.year, current.month)
         if key not in seen_months and (current.day == 1 or current == start):
             seen_months.add(key)
-            week_x = LEFT + ((current - first_sunday).days // 7) * (CELL_SIZE + CELL_GAP)
+            week_x = grid_left + ((current - first_sunday).days // 7) * (CELL_SIZE + CELL_GAP)
             month_labels.append((week_x, current.strftime("%b")))
 
-    legend_layout: list[tuple[int, str, str]] = []
+    legend_items: list[tuple[str, str, int]] = []
     probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-    cursor = LEFT
+    legend_width = 0
     for index, label in enumerate(LEGEND):
-        legend_layout.append((cursor, label, PALETTE[index]))
-        text_width = probe.textbbox((0, 0), label, font=font)[2]
-        cursor += 7 + 4 + text_width + 8
+        text_bounds = probe.textbbox((0, 0), label, font=font)
+        text_width = text_bounds[2] - text_bounds[0]
+        item_width = 7 + 4 + text_width + 8
+        legend_items.append((label, PALETTE[index], item_width))
+        legend_width += item_width
+
+    legend_layout: list[tuple[int, str, str]] = []
+    cursor = centered_offset(width, legend_width)
+    for label, color, item_width in legend_items:
+        legend_layout.append((cursor, label, color))
+        cursor += item_width
 
     def draw_frame(progress: int, active_index: int | None = None) -> Image.Image:
         frame = Image.new("RGB", (width, height), "#0d1117")
@@ -262,6 +295,7 @@ def render_gif(counts: dict[date, int], start: date, end: date, output: Path) ->
         duration=durations,
         disposal=1,
         optimize=True,
+        loop=0,
     )
     return len(cells)
 
