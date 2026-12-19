@@ -119,7 +119,6 @@ class ContributionCalendarTests(unittest.TestCase):
                     actual_durations.append(animation.info.get("duration"))
                 self.assertEqual(actual_durations, expected_durations)
 
-                first_sunday = start - timedelta(days=(start.weekday() + 1) % 7)
                 grid_left = centered_offset(720, calendar_grid_width(start, end))
                 first_cell = calendar_cells(start, end, left=grid_left)[0]
                 x, y = first_cell[1], first_cell[2]
