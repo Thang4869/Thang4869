@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Generate a compact, ten-level SVG from GitHub's public contribution calendar."""
+"""Generate an animated, ten-level GitHub contribution calendar GIF."""
 
 from __future__ import annotations
 
 import argparse
-import html
 import re
 import sys
 from datetime import date, timedelta
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+
+from PIL import Image, ImageDraw, ImageFont
 
 
 USERNAME = "Thang4869"
@@ -26,8 +28,18 @@ PALETTE = (
     "#79f08b",
     "#a3ffad",
 )
+EMPTY_COLOR = "#21262d"
+TEXT_COLOR = "#8b949e"
 LEGEND = ("0", "1–10", "11–20", "21–30", "31–40", "41–50", "51–60", "61–70", "71–80", "≥81")
 COUNT_PATTERN = re.compile(r"(\d[\d,]*)\s+contributions?\b", re.IGNORECASE)
+
+CELL_SIZE = 9
+CELL_GAP = 3
+LEFT = 8
+TOP = 22
+FRAME_DURATION_MS = 30
+INTRO_DURATION_MS = 500
+OUTRO_DURATION_MS = 1800
 
 
 class ContributionParser(HTMLParser):
@@ -106,7 +118,7 @@ def fetch_calendar(start: date, end: date) -> dict[date, int]:
     parser.feed(source)
     counts = parser.daily_counts()
     expected_days = (end - start).days + 1
-    if len(counts) < expected_days - 2:
+    if len(counts) != expected_days:
         raise ValueError(
             f"Incomplete contribution calendar: received {len(counts)} of {expected_days} days."
         )
@@ -121,67 +133,126 @@ def level_for(count: int) -> int:
     return min(9, (count - 1) // 10 + 1)
 
 
-def render_svg(counts: dict[date, int], start: date, end: date) -> str:
+def calendar_cells(start: date, end: date) -> list[tuple[date, int, int]]:
+    """Return each date and its Sunday-first calendar position."""
     first_sunday = start - timedelta(days=(start.weekday() + 1) % 7)
-    last_saturday = end + timedelta(days=(5 - end.weekday()) % 7)
-    weeks = ((last_saturday - first_sunday).days + 1) // 7
-    cell, gap, left, top = 9, 3, 8, 22
-    step = cell + gap
-    grid_width = weeks * step - gap
-    legend_y = top + 7 * step + 10
-    width = max(720, left * 2 + grid_width)
-    height = legend_y + 13
-    parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" '
-        f'viewBox="0 0 {width} {height}" width="100%" height="auto">',
-        '<title id="title">GitHub contributions over the last year</title>',
-        '<desc id="desc">Daily contribution counts shown in ten green intensity levels.</desc>',
-        '<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;'
-        'fill:#8b949e}.month{font-size:9px}.legend{font-size:9px}</style>',
-    ]
+    cells: list[tuple[date, int, int]] = []
+    for day_offset in range((end - start).days + 1):
+        current = start + timedelta(days=day_offset)
+        grid_offset = (current - first_sunday).days
+        week, weekday = divmod(grid_offset, 7)
+        x = LEFT + week * (CELL_SIZE + CELL_GAP)
+        y = TOP + weekday * (CELL_SIZE + CELL_GAP)
+        cells.append((current, x, y))
+    return cells
 
-    month_seen: set[tuple[int, int]] = set()
-    for day_offset in range((last_saturday - first_sunday).days + 1):
-        current = first_sunday + timedelta(days=day_offset)
-        if current < start or current > end:
-            continue
-        week = day_offset // 7
-        weekday = day_offset % 7
-        if current.day <= 7 and (current.year, current.month) not in month_seen:
-            month_seen.add((current.year, current.month))
-            parts.append(
-                f'<text class="month" x="{left + week * step}" y="12">'
-                f'{html.escape(current.strftime("%b"))}</text>'
-            )
-        count = counts.get(current, 0)
-        color = PALETTE[level_for(count)]
-        x, y = left + week * step, top + weekday * step
-        label = f"{count} contribution{'s' if count != 1 else ''} on {current.isoformat()}"
-        parts.append(
-            f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="2" '
-            f'fill="{color}"><title>{html.escape(label)}</title></rect>'
-        )
 
-    legend_items = []
-    cursor = left
+def brighten(color: str, amount: float = 0.28) -> str:
+    value = color.lstrip("#")
+    channels = [int(value[index:index + 2], 16) for index in (0, 2, 4)]
+    lifted = [round(channel + (255 - channel) * amount) for channel in channels]
+    return "#" + "".join(f"{channel:02x}" for channel in lifted)
+
+
+def load_font() -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    try:
+        return ImageFont.truetype("DejaVuSans.ttf", 9)
+    except OSError:
+        return ImageFont.load_default()
+
+
+def render_gif(counts: dict[date, int], start: date, end: date, output: Path) -> int:
+    cells = calendar_cells(start, end)
+    missing = [day.isoformat() for day, _, _ in cells if day not in counts]
+    if missing:
+        raise ValueError(f"Missing daily contribution values: {', '.join(missing[:5])}")
+
+    weeks = max((x - LEFT) // (CELL_SIZE + CELL_GAP) for _, x, _ in cells) + 1
+    width = max(720, LEFT * 2 + weeks * (CELL_SIZE + CELL_GAP) - CELL_GAP)
+    legend_y = TOP + 7 * (CELL_SIZE + CELL_GAP) + 13
+    height = legend_y + 14
+    font = load_font()
+
+    month_labels: list[tuple[int, str]] = []
+    first_sunday = start - timedelta(days=(start.weekday() + 1) % 7)
+    seen_months: set[tuple[int, int]] = set()
+    for current, x, _ in cells:
+        key = (current.year, current.month)
+        if key not in seen_months and (current.day == 1 or current == start):
+            seen_months.add(key)
+            week_x = LEFT + ((current - first_sunday).days // 7) * (CELL_SIZE + CELL_GAP)
+            month_labels.append((week_x, current.strftime("%b")))
+
+    legend_layout: list[tuple[int, str, str]] = []
+    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    cursor = LEFT
     for index, label in enumerate(LEGEND):
-        legend_items.append(
-            f'<rect x="{cursor}" y="{legend_y - 7}" width="7" height="7" rx="1.5" '
-            f'fill="{PALETTE[index]}"/>'
-        )
-        text_x = cursor + 10
-        legend_items.append(
-            f'<text class="legend" x="{text_x}" y="{legend_y}">{html.escape(label)}</text>'
-        )
-        cursor = text_x + len(label) * 5.1 + 9
-    parts.extend(legend_items)
-    parts.append("</svg>")
-    return "\n".join(parts) + "\n"
+        legend_layout.append((cursor, label, PALETTE[index]))
+        text_width = probe.textbbox((0, 0), label, font=font)[2]
+        cursor += 7 + 4 + text_width + 8
+
+    def draw_frame(progress: int, active_index: int | None = None) -> Image.Image:
+        frame = Image.new("RGB", (width, height), "#0d1117")
+        draw = ImageDraw.Draw(frame)
+
+        for x, label in month_labels:
+            draw.text((x, 5), label, fill=TEXT_COLOR, font=font)
+
+        for index, (day, x, y) in enumerate(cells):
+            if index < progress:
+                color = PALETTE[level_for(counts[day])]
+                draw.rounded_rectangle(
+                    (x, y, x + CELL_SIZE - 1, y + CELL_SIZE - 1),
+                    radius=2,
+                    fill=color,
+                )
+            elif index == active_index:
+                color = brighten(PALETTE[level_for(counts[day])])
+                draw.rounded_rectangle(
+                    (x - 1, y - 1, x + CELL_SIZE, y + CELL_SIZE),
+                    radius=3,
+                    fill=color,
+                )
+            else:
+                draw.rounded_rectangle(
+                    (x, y, x + CELL_SIZE - 1, y + CELL_SIZE - 1),
+                    radius=2,
+                    fill=EMPTY_COLOR,
+                )
+
+        for x, label, color in legend_layout:
+            draw.rounded_rectangle(
+                (x, legend_y - 7, x + 6, legend_y - 1),
+                radius=1,
+                fill=color,
+            )
+            draw.text((x + 11, legend_y - 9), label, fill=TEXT_COLOR, font=font)
+        return frame
+
+    frames = [draw_frame(progress=0)]
+    durations = [INTRO_DURATION_MS]
+    for index in range(len(cells)):
+        frames.append(draw_frame(progress=index, active_index=index))
+        durations.append(FRAME_DURATION_MS)
+    frames.append(draw_frame(progress=len(cells)))
+    durations.append(OUTRO_DURATION_MS)
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    frames[0].save(
+        output,
+        format="GIF",
+        save_all=True,
+        append_images=frames[1:],
+        duration=durations,
+        disposal=1,
+        optimize=True,
+    )
+    return len(cells)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", default="profile/contributions.svg")
+    parser.add_argument("--output", type=Path, default=Path("profile/contributions.gif"))
     parser.add_argument("--today", type=date.fromisoformat, default=date.today())
     args = parser.parse_args()
 
@@ -189,13 +260,11 @@ def main() -> int:
     start = end - timedelta(days=364)
     try:
         counts = fetch_calendar(start, end)
-        svg = render_svg(counts, start, end)
-        with open(args.output, "w", encoding="utf-8", newline="\n") as output:
-            output.write(svg)
+        rendered_days = render_gif(counts, start, end, args.output)
     except (OSError, RuntimeError, ValueError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
-    print(f"Generated {args.output} with {len(counts)} daily contribution values.")
+    print(f"Generated {args.output} with {rendered_days} animated daily contribution cells.")
     return 0
 
 
