@@ -16,19 +16,19 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 USERNAME = "Thang4869"
-PALETTE = (
-    "#0b461f",
-    "#11662d",
-    "#16873b",
-    "#1ba74a",
-    "#20c758",
-    "#2fdd69",
-    "#50e281",
-    "#70e898",
-    "#90edaf",
-    "#b0f2c6",
-)
 EMPTY_COLOR = "#21262d"
+PALETTE = (
+    EMPTY_COLOR,
+    "#063523",
+    "#054e2a",
+    "#1d672e",
+    "#008000",
+    "#399915",
+    "#69b236",
+    "#8bcb19",
+    "#c3e420",
+    "#fded06",
+)
 TEXT_COLOR = "#8b949e"
 LEGEND = ("0", "1–10", "11–20", "21–30", "31–40", "41–50", "51–60", "61–70", "71–80", "≥81")
 COUNT_PATTERN = re.compile(r"(\d[\d,]*)\s+contributions?\b", re.IGNORECASE)

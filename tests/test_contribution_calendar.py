@@ -31,22 +31,41 @@ class ContributionCalendarTests(unittest.TestCase):
             with self.subTest(count=count):
                 self.assertEqual(level_for(count), level)
 
-    def test_palette_has_ten_distinct_ordered_green_levels(self):
+    def test_zero_level_is_empty_and_positive_levels_have_perceptual_separation(self):
         self.assertEqual(len(PALETTE), 10)
+        self.assertEqual(PALETTE[0], EMPTY_COLOR)
         self.assertEqual(len(set(PALETTE)), 10)
 
-        def luminance(color):
-            red, green, blue = (
+        def rgb_to_lab(color):
+            channels = [
                 int(color[index:index + 2], 16) / 255
                 for index in (1, 3, 5)
-            )
-            return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+            ]
+            linear = [
+                value / 12.92 if value <= 0.04045
+                else ((value + 0.055) / 1.055) ** 2.4
+                for value in channels
+            ]
+            x = (linear[0] * 0.4124564 + linear[1] * 0.3575761 + linear[2] * 0.1804375) / 0.95047
+            y = linear[0] * 0.2126729 + linear[1] * 0.7151522 + linear[2] * 0.0721750
+            z = (linear[0] * 0.0193339 + linear[1] * 0.1191920 + linear[2] * 0.9503041) / 1.08883
 
-        levels = [luminance(color) for color in PALETTE]
-        self.assertEqual(levels, sorted(levels))
+            def pivot(value):
+                return value ** (1 / 3) if value > 0.008856 else 7.787 * value + 16 / 116
+
+            fx, fy, fz = pivot(x), pivot(y), pivot(z)
+            return (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))
+
+        lab_levels = [rgb_to_lab(color) for color in PALETTE[1:]]
+        lightness = [lab[0] for lab in lab_levels]
+        self.assertEqual(lightness, sorted(lightness))
+        adjacent_distances = [
+            sum((right - left) ** 2 for left, right in zip(first, second)) ** 0.5
+            for first, second in zip(lab_levels, lab_levels[1:])
+        ]
         self.assertTrue(
-            all((right - left) * 255 >= 10 for left, right in zip(levels, levels[1:])),
-            "Adjacent contribution levels must have visible luminance separation.",
+            all(distance >= 10 for distance in adjacent_distances),
+            f"Adjacent positive levels need Delta E*ab >= 10; got {adjacent_distances}.",
         )
 
     def test_rejects_negative_counts(self):
@@ -135,6 +154,10 @@ class ContributionCalendarTests(unittest.TestCase):
                 final_frame = animation.convert("RGB")
                 final_pixel = final_frame.getpixel((x + 4, y + 4))
                 self.assertNotEqual(final_pixel, blank_pixel)
+
+                zero_day = calendar_cells(start, end, left=grid_left)[1]
+                zero_pixel = final_frame.getpixel((zero_day[1] + 4, zero_day[2] + 4))
+                self.assertEqual(zero_pixel, tuple(bytes.fromhex(EMPTY_COLOR[1:])))
 
                 grid_pixels = [
                     (pixel_x, pixel_y)
