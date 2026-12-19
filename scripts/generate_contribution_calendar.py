@@ -16,8 +16,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 USERNAME = "Thang4869"
+EMPTY_COLOR = "#21262d"
 PALETTE = (
-    "#0b461f",
+    EMPTY_COLOR,
     "#11662d",
     "#16873b",
     "#1ba74a",
@@ -28,7 +29,6 @@ PALETTE = (
     "#90edaf",
     "#b0f2c6",
 )
-EMPTY_COLOR = "#21262d"
 TEXT_COLOR = "#8b949e"
 LEGEND = ("0", "1–10", "11–20", "21–30", "31–40", "41–50", "51–60", "61–70", "71–80", "≥81")
 COUNT_PATTERN = re.compile(r"(\d[\d,]*)\s+contributions?\b", re.IGNORECASE)
