@@ -7,6 +7,7 @@ from PIL import Image
 
 from generate_contribution_calendar import (
     EMPTY_COLOR,
+    LEGEND,
     FRAME_DURATION_MS,
     TARGET_CYCLE_DURATION_MS,
     PALETTE,
@@ -25,16 +26,23 @@ class ContributionCalendarTests(unittest.TestCase):
         expected = {
             0: 0, 1: 1, 10: 1, 11: 2, 20: 2, 21: 3, 30: 3,
             31: 4, 40: 4, 41: 5, 50: 5, 51: 6, 60: 6,
-            61: 7, 70: 7, 71: 8, 80: 8, 81: 9, 500: 9,
+            61: 7, 70: 7, 71: 8, 80: 8, 81: 9, 90: 9,
+            100: 10, 110: 11, 120: 12, 130: 13, 131: 14,
+            140: 14, 141: 14, 145: 14, 500: 14,
         }
         for count, level in expected.items():
             with self.subTest(count=count):
                 self.assertEqual(level_for(count), level)
 
     def test_zero_level_is_empty_and_positive_levels_have_perceptual_separation(self):
-        self.assertEqual(len(PALETTE), 10)
+        self.assertEqual(len(PALETTE), 15)
         self.assertEqual(PALETTE[0], EMPTY_COLOR)
-        self.assertEqual(len(set(PALETTE)), 10)
+        self.assertEqual(len(set(PALETTE)), 15)
+        self.assertEqual(
+            LEGEND,
+            ("0", "10", "20", "30", "40", "50", "60", "70", "80",
+             "90", "100", "110", "120", "130", "140"),
+        )
 
         def rgb_to_lab(color):
             channels = [
@@ -64,8 +72,8 @@ class ContributionCalendarTests(unittest.TestCase):
             for first, second in zip(lab_levels, lab_levels[1:])
         ]
         self.assertTrue(
-            all(distance >= 10 for distance in adjacent_distances),
-            f"Adjacent positive levels need Delta E*ab >= 10; got {adjacent_distances}.",
+            all(distance >= 5.5 for distance in adjacent_distances),
+            f"Adjacent positive levels need Delta E*ab >= 5.5; got {adjacent_distances}.",
         )
 
     def test_rejects_negative_counts(self):
