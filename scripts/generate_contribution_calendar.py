@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate an animated, ten-level GitHub contribution calendar GIF."""
+"""Generate an animated, fifteen-level GitHub contribution calendar GIF."""
 
 from __future__ import annotations
 
@@ -19,18 +19,23 @@ USERNAME = "Thang4869"
 EMPTY_COLOR = "#21262d"
 PALETTE = (
     EMPTY_COLOR,
-    "#063523",
-    "#054e2a",
-    "#1d672e",
-    "#008000",
-    "#399915",
-    "#69b236",
-    "#8bcb19",
-    "#c3e420",
-    "#fded06",
+    "#004004",
+    "#004e17",
+    "#005c28",
+    "#006a39",
+    "#11784a",
+    "#24875c",
+    "#34966d",
+    "#43a57f",
+    "#52b492",
+    "#62c3a4",
+    "#72d3b7",
+    "#82e2ca",
+    "#93f2dd",
+    "#a4fff0",
 )
 TEXT_COLOR = "#8b949e"
-LEGEND = ("0", "1–10", "11–20", "21–30", "31–40", "41–50", "51–60", "61–70", "71–80", "≥81")
+LEGEND = ("0", "10", "20", "30", "40", "50", "60", "70", "80", "90", "100", "110", "120", "130", "140")
 COUNT_PATTERN = re.compile(r"(\d[\d,]*)\s+contributions?\b", re.IGNORECASE)
 
 CELL_SIZE = 9
@@ -146,7 +151,7 @@ def level_for(count: int) -> int:
         raise ValueError("Contribution counts cannot be negative.")
     if count == 0:
         return 0
-    return min(9, (count - 1) // 10 + 1)
+    return min(14, (count - 1) // 10 + 1)
 
 
 def calendar_week_count(start: date, end: date) -> int:
@@ -190,9 +195,9 @@ def brighten(color: str, amount: float = 0.28) -> str:
     return "#" + "".join(f"{channel:02x}" for channel in lifted)
 
 
-def load_font() -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+def load_font(size: int = 9) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     try:
-        return ImageFont.truetype("DejaVuSans.ttf", 9)
+        return ImageFont.truetype("DejaVuSans.ttf", size)
     except OSError:
         return ImageFont.load_default()
 
@@ -211,8 +216,9 @@ def render_gif(counts: dict[date, int], start: date, end: date, output: Path) ->
     grid_left = centered_offset(width, grid_width)
     cells = calendar_cells(start, end, left=grid_left)
     legend_y = TOP + 7 * (CELL_SIZE + CELL_GAP) + 13
-    height = legend_y + 14
+    height = legend_y + 10
     font = load_font()
+    legend_font = load_font(6)
 
     month_labels: list[tuple[int, str]] = []
     first_sunday = start - timedelta(days=(start.weekday() + 1) % 7)
@@ -228,9 +234,9 @@ def render_gif(counts: dict[date, int], start: date, end: date, output: Path) ->
     probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     legend_width = 0
     for index, label in enumerate(LEGEND):
-        text_bounds = probe.textbbox((0, 0), label, font=font)
+        text_bounds = probe.textbbox((0, 0), label, font=legend_font)
         text_width = text_bounds[2] - text_bounds[0]
-        item_width = 7 + 4 + text_width + 8
+        item_width = 5 + 3 + text_width + 5
         legend_items.append((label, PALETTE[index], item_width))
         legend_width += item_width
 
@@ -271,11 +277,11 @@ def render_gif(counts: dict[date, int], start: date, end: date, output: Path) ->
 
         for x, label, color in legend_layout:
             draw.rounded_rectangle(
-                (x, legend_y - 7, x + 6, legend_y - 1),
+                (x, legend_y - 6, x + 4, legend_y - 2),
                 radius=1,
                 fill=color,
             )
-            draw.text((x + 11, legend_y - 9), label, fill=TEXT_COLOR, font=font)
+            draw.text((x + 8, legend_y - 8), label, fill=TEXT_COLOR, font=legend_font)
         return frame
 
     frames = [draw_frame(progress=0)]
